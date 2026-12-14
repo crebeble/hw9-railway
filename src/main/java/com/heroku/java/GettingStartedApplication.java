@@ -11,6 +11,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Map;
+import java.util.UUID;
 
 @SpringBootApplication
 @Controller
@@ -29,20 +30,42 @@ public class GettingStartedApplication {
 
     @GetMapping("/database")
     String database(Map<String, Object> model) throws SQLException {
-        try (Connection connection = dataSource.getConnection()) {
-            final var statement = connection.createStatement();
-            statement.executeUpdate("CREATE TABLE IF NOT EXISTS ticks (tick timestamp)");
-            statement.executeUpdate("INSERT INTO ticks VALUES (now())");
+        try (Connection connection = dataSource.getConnection();
+             var statement = connection.createStatement()) {
 
-            final var resultSet = statement.executeQuery("SELECT tick FROM ticks");
-            final var output = new ArrayList<>();
-            while (resultSet.next()) {
-                output.add("Read from DB: " + resultSet.getTimestamp("tick"));
+            statement.executeUpdate(
+                "CREATE TABLE IF NOT EXISTS table_timestamp_and_random_string "
+                    + "(tick timestamp, random_string varchar(50))"
+            );
+
+            try (var insert = connection.prepareStatement(
+                "INSERT INTO table_timestamp_and_random_string (tick, random_string) "
+                    + "VALUES (now(), ?)"
+            )) {
+                insert.setString(1, getRandomString());
+                insert.executeUpdate();
+            }
+
+            var output = new ArrayList<String>();
+
+            try (var resultSet = statement.executeQuery(
+                "SELECT tick, random_string "
+                    + "FROM table_timestamp_and_random_string ORDER BY tick DESC"
+            )) {
+                while (resultSet.next()) {
+                    output.add("Read from DB: " + resultSet.getTimestamp("tick")
+                        + " | Random string: " + resultSet.getString("random_string"));
+                }
             }
 
             model.put("records", output);
+            System.out.println("HW9 /database visited - Triston");
             return "database";
         }
+    }
+
+    private String getRandomString() {
+        return UUID.randomUUID().toString().substring(0, 8);
     }
 
     public static void main(String[] args) {
